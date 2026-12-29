@@ -84,6 +84,7 @@ textarea{width:100%; min-height:150px; border-radius:12px; border:1px solid var(
 /* плеер */
 .player{margin:14px 0; border:1px solid var(--line); border-radius:14px; padding:12px; background:rgba(19,28,54,.55)}
 .player audio{width:100%; margin-top:8px}
+.player audio{width:100%; margin-top:6px; filter:sepia(0.2)}
 .aud-title{font-size:14px; color:var(--gold); letter-spacing:.06em}
 .no-audio{display:none; font-size:13px; color:var(--soft)}
 
@@ -127,7 +128,7 @@ input[type=text]{width:100%; border-radius:12px; border:1px solid var(--line); b
     <p class="sub dim">Тебе говорят, что правила игры неизменны.<br>У нас другие новости: кто-то их записал — и это был не ты.</p>
     <div class="player">
       <div class="aud-title">🎙 Вступление следствия</div>
-      <audio id="audIntro" preload="none" src="intro.m4a" style="display:none"></audio>
+      <audio id="audIntro" controls preload="none" src="intro.m4a"></audio>
       <div class="no-audio" id="noAudioIntro">Аудио появится после записи — текст читается с экрана</div>
     </div>
     <p style="margin:10px 0">У каждого из нас есть договор с деньгами, подписанный кем-то другим. Шесть шагов — и ты увидишь его целиком: кто записал правила, что охраняет выход и где лежат твои настоящие сокровища.</p>
@@ -162,7 +163,7 @@ input[type=text]{width:100%; border-radius:12px; border:1px solid var(--line); b
     <p class="sub dim" id="daySub"></p>
     <div class="player">
       <div class="aud-title">🎙 Аудио уровня</div>
-      <audio id="audDay" preload="none" style="display:none"></audio>
+      <audio id="audDay" controls preload="none"></audio>
       <div class="no-audio" id="noAudioDay">Аудио появится после записи — текст читается с экрана</div>
     </div>
     <div id="dayIntro"></div>
@@ -484,9 +485,7 @@ function openDay(idx){
 
   var aud = $("audDay");
   aud.src = d.audio;
-  aud.style.display = "none";
   $("noAudioDay").style.display = "none";
-  aud.onloadedmetadata = function(){ aud.style.display = ""; };
   aud.onerror = function(){ aud.style.display = "none"; $("noAudioDay").style.display = "block"; };
 
   var pollWrap = $("dayPolls"); pollWrap.innerHTML = "";
@@ -590,7 +589,6 @@ $("btnFinalBack").addEventListener("click", function(){ renderMap(); show("scree
 
 /* --- обложка --- */
 var audIntro = $("audIntro");
-audIntro.onloadedmetadata = function(){ audIntro.style.display = ""; };
 audIntro.onerror = function(){ audIntro.style.display = "none"; $("noAudioIntro").style.display = "block"; };
 $("btnStart").addEventListener("click", function(){
   var n = $("inpName").value.trim();
