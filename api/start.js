@@ -10,45 +10,49 @@ const GREETING = [
   "",
   "Вы открыли дело о денежной игре — аудиоквест по книгам Роберта Шейнфилда «Думай как бедный» и «Играй как богатый».",
   "",
-  "Шесть уровней. На каждом: голос, задание и ключ-озарение. Первые три уровня открыты сразу — следствие не любит ожидания.",
+  "Шесть дней. По 10 минут в день: голос, зеркало и одно маленькое задание. Первые три уровня открыты сразу — следствие не любит ожидания.",
   "",
   "Дальше всё, что найдёте, будет вашим решением: что оставить, а что выпустить из игры.",
   "",
-  "Канал и служба заботы — под кнопками ниже.",
+  "Канал, сайт и служба заботы — под кнопками ниже.",
 ].join("\n");
 
 const BUTTON = {
   inline_keyboard: [
-    [{ text: "Открыть квест ✦", web_app: { url: APP_URL } }],
-    [{ text: "Tg-канал ЭТАЛОН ✦", url: "https://t.me/Got_etalon" }],
+    [{ text: "Открыть квест \u2726", web_app: { url: APP_URL } }],
+    [{ text: "ЭТАЛОН \u00b7 сайт \u2726", url: "https://www.etalon-stepanova.ru" }],
+    [{ text: "Tg-канал ЭТАЛОН \u2726", url: "https://t.me/Got_etalon" }],
     [{ text: "Служба заботы", url: "https://t.me/Zabota_Milana" }]
   ]
 };
 
-async function reply(chatId) {
-  const path = PHOTO ? "/sendPhoto" : "/sendMessage";
-  const body = PHOTO
-    ? { chat_id: chatId, photo: PHOTO, caption: GREETING, reply_markup: BUTTON }
-    : { chat_id: chatId, text: GREETING, reply_markup: BUTTON };
-  await fetch(TELEGRAM_API + path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body)
-  });
-}
-
 export default async function handler(req, res) {
+  if (req.method === "OPTIONS") return res.status(204).end();
+  if (req.method !== "GET" && req.method !== "POST") return res.status(405).json({ ok: false });
+
+  let chatId = null;
+  if (req.method === "POST" && req.body && req.body.message && req.body.message.chat) {
+    chatId = req.body.message.chat.id;
+  }
+  if (!chatId && req.query.chat_id) chatId = req.query.chat_id;
+  if (!chatId) return res.status(200).json({ ok: true, info: "waiting for /start" });
+
   try {
-    const update = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
-    const msg = update && update.message;
-    if (msg && msg.chat) {
-      const text = msg.text || "";
-      if (text === "/start" || !text.startsWith("/")) {
-        await reply(msg.chat.id);
-      }
+    const r = await fetch(TELEGRAM_API + "/sendPhoto", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, photo: PHOTO, caption: GREETING, reply_markup: BUTTON })
+    });
+    const data = await r.json();
+    if (!data.ok) {
+      await fetch(TELEGRAM_API + "/sendMessage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: chatId, text: GREETING, reply_markup: BUTTON })
+      });
     }
   } catch (e) {
-    // молча: Telegram повторит уведомление
+    // молчим — Telegram сам повторит доставку вебхука
   }
-  res.status(200).json({ ok: true });
+  return res.status(200).json({ ok: true });
 }
