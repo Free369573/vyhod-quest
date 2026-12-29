@@ -1,58 +1,37 @@
-// api/start.js — приветствие бота «Выход из денежной игры»
-
+// Telegram webhook: приветствие квеста «Выход из денежной игры»
 const TOKEN = process.env.VYHOD_BOT_TOKEN;
-const TELEGRAM_API = `https://api.telegram.org/bot${TOKEN}`;
-const APP_URL = process.env.URL_QU;
-const PHOTO = process.env.START_QU_PHOTO;
-
-const GREETING = [
-  "Здравствуйте, следователь.",
-  "",
-  "Вы открыли дело о денежной игре — аудиоквест по книгам Роберта Шейнфилда «Думай как бедный» и «Играй как богатый».",
-  "",
-  "Шесть дней. По 10 минут в день: голос, зеркало и одно маленькое задание. Первые три уровня открыты сразу — следствие не любит ожидания.",
-  "",
-  "Дальше всё, что найдёте, будет вашим решением: что оставить, а что выпустить из игры.",
-  "",
-  "Канал, сайт и служба заботы — под кнопками ниже.",
-].join("\n");
-
-const BUTTON = {
-  inline_keyboard: [
-    [{ text: "Открыть квест \u2726", web_app: { url: APP_URL } }],
-    [{ text: "ЭТАЛОН \u00b7 сайт \u2726", url: "https://www.etalon-stepanova.ru" }],
-    [{ text: "Tg-канал ЭТАЛОН \u2726", url: "https://t.me/Got_etalon" }],
-    [{ text: "Служба заботы", url: "https://t.me/Zabota_Milana" }]
-  ]
-};
+const APP_URL = process.env.URL_QU || 'https://vyhod-quest.vercel.app';
 
 export default async function handler(req, res) {
-  if (req.method === "OPTIONS") return res.status(204).end();
-  if (req.method !== "GET" && req.method !== "POST") return res.status(405).json({ ok: false });
+  res.status(200).send('ok');
+  if (req.method !== 'POST' || !TOKEN) return;
 
-  let chatId = null;
-  if (req.method === "POST" && req.body && req.body.message && req.body.message.chat) {
-    chatId = req.body.message.chat.id;
-  }
-  if (!chatId && req.query.chat_id) chatId = req.query.chat_id;
-  if (!chatId) return res.status(200).json({ ok: true, info: "waiting for /start" });
+  let update;
+  try { update = (typeof req.body === 'string') ? JSON.parse(req.body) : req.body; }
+  catch (e) { return; }
+
+  const msg = update && update.message;
+  if (!msg || !msg.text) return;
+  const cmd = (msg.text || '').trim().split(' ')[0].split('@')[0].toLowerCase();
+  if (cmd !== '/start' && cmd !== '/go') return;
+
+  const payload = {
+    chat_id: msg.chat.id,
+    text: "✦ Выход из денежной игры — аудиоквест по книгам Роберта Шейнфилда.\n\nШесть дней по 10 минут: голос, зеркало и одно маленькое задание в каждом. Первые три уровня открыты сразу — следствие не любит ожидания.\n\nДальше всё, что найдёте, будет вашим решением: что оставить, а что выпустить из своей жизни. Канал и служба заботы — под сообщением.",
+    disable_web_page_preview: true,
+    reply_markup: { inline_keyboard: [[{"text": "Открыть квест ✦", "web_app": {"url": "https://vyhod-quest.vercel.app"}}], [{"text": "Игра «Денежные сценарии» ✦", "url": "https://t.me/USERNAME_IGRY"}], [{"text": "сайт · ЭТАЛОН ✦", "url": "https://www.etalon-stepanova.ru"}], [{"text": "Tg-канал ЭТАЛОН ✦", "url": "https://t.me/Got_etalon"}], [{"text": "Служба заботы ✦", "url": "https://t.me/Zabota_Milana"}]] }
+  };
 
   try {
-    const r = await fetch(TELEGRAM_API + "/sendPhoto", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, photo: PHOTO, caption: GREETING, reply_markup: BUTTON })
+    const r = await fetch('https://api.telegram.org/bot' + TOKEN + '/sendMessage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
     });
-    const data = await r.json();
-    if (!data.ok) {
-      await fetch(TELEGRAM_API + "/sendMessage", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, text: GREETING, reply_markup: BUTTON })
-      });
+    if (!r.ok) {
+      console.error('sendMessage failed:', r.status, await r.text().catch(() => ''));
     }
   } catch (e) {
-    // молчим — Telegram сам повторит доставку вебхука
+    console.error('sendMessage error:', e);
   }
-  return res.status(200).json({ ok: true });
 }
