@@ -98,6 +98,11 @@ input[type=text]{width:100%; border-radius:12px; border:1px solid var(--line); b
   color:var(--ink); font-family:inherit; font-size:16px; padding:11px 14px}
 
 .keybox{margin:16px 0; padding:14px; border:1px dashed var(--gold); border-radius:14px; text-align:center}
+.pills{display:flex; gap:8px; justify-content:center; margin-bottom:6px}
+.pill{font-size:14px; padding:7px 20px; border-radius:16px; border:1px solid var(--line);
+  background:rgba(27,42,74,.55); color:var(--soft); box-shadow:none; transition:all .15s}
+.pill.on{border-color:var(--gold); color:var(--gold); background:rgba(201,169,97,.18)}
+.cur-sub{font-size:13px; color:var(--soft); text-align:center; margin:4px 0 10px}
 
 /* финальная карта */
 .chain-item{border:1px solid var(--line); border-left:3px solid var(--gold); border-radius:10px;
@@ -191,14 +196,22 @@ input[type=text]{width:100%; border-radius:12px; border:1px solid var(--line); b
     <h2 style="text-align:center; letter-spacing:.1em">КЛЮЧ К ВЫХОДУ</h2>
     <div class="divider"><span>✦</span></div>
     <p>Ты увидела, что правила чужие. Осталось последнее — пройти за сцену: где лежат сокровища и как ими распоряжаться по-настоящему.</p>
-    <p>Уровни 4–6 и финальная карта выхода — за небольшую сумму, которая держит следствие в порядке: <b style="color:var(--gold)" id="keyPrice"></b>.</p>
+    <p>Уровни 4–6 и финальная карта выхода — за небольшую сумму, которая держит следствие в порядке: <b style="color:var(--gold)" id="keyPrice"></b>. Доступ открывается бессрочно.</p>
     <div class="keybox">
-      <button id="btnPay">Оплатить и получить ключ ✦</button>
-      <p class="lockmsg">Оплата откроется в новом окне. Ключ придёт сразу после неё.</p>
+      <div class="pills" id="curPills">
+        <button class="pill on" data-cur="RUB">RUB</button>
+        <button class="pill" data-cur="EUR">EUR</button>
+        <button class="pill" data-cur="USD">USD</button>
+      </div>
+      <p class="cur-sub" id="curSub">Рубли — карта или СБП</p>
+      <button id="btnPay">Оплатить и получить доступ ✦</button>
+      <p class="lockmsg">Оплата откроется в новом окне. Доступ включится автоматически.</p>
     </div>
-    <p class="dim" style="font-size:14px">Уже оплатила? Введи ключ:</p>
-    <input type="text" id="inpKey" placeholder="Ключ из письма" style="margin:8px 0">
-    <button class="ghost mini" id="btnUnlock">Открыть ключом ✦</button>
+    <p class="dim" style="font-size:14px">Уже оплатила? Проверь доступ — он включится сам.</p>
+    <div class="row" style="margin-top:8px">
+      <button class="ghost mini" id="btnCheckPaid">Проверить доступ ✦</button>
+      <button class="ghost mini" id="btnPaidTold">Я оплатил(а) ✦</button>
+    </div>
     <div class="saved" id="keyMsg"></div>
   </div>
 </section>
@@ -223,6 +236,7 @@ input[type=text]{width:100%; border-radius:12px; border:1px solid var(--line); b
     <p style="text-align:center; color:var(--gold); margin-bottom:10px">Следствие закрыто. Игра продолжается — но теперь ведущая ты.</p>
     <div class="links">
       <a id="lnkChannel" href="#" target="_blank">Tg-канал ЭТАЛОН ✦</a>
+      <a id="lnkCare" href="#" target="_blank">Служба заботы ✦</a>
       <a href="https://t.me/moi_dnevnik_anita_bot/app" target="_blank">Мой дневник ✦</a>
     </div>
     <button class="ghost mini" id="btnRestart" style="width:100%">Начать заново</button>
@@ -235,12 +249,22 @@ input[type=text]{width:100%; border-radius:12px; border:1px solid var(--line); b
 (function(){
 "use strict";
 var CONFIG = {
-  lavaUrl: "",             /* сюда вписать ссылку оплаты с Lava.top */
-  price: "199 ₽",
-  payKey: "SVOBODA",
-  channelUrl: "",          /* сюда вписать ссылку на Tg-канал */
+  api: "https://dnevnik-swart.vercel.app",   /* общий сервер ЭТАЛОН */
+  product: "quest",        /* код продукта: ветка в checkout.js и /api/paid?product=quest */
+  priceRub: "199 ₽",
+  care: "@Zabota_Milana",
+  careUrl: "https://t.me/Zabota_Milana",
+  channelUrl: "https://t.me/Got_etalon",
   diaryUrl: "https://t.me/moi_dnevnik_anita_bot/app"
 };
+
+/* --- Telegram WebApp --- */
+var tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+try { if (tg){ tg.ready(); tg.expand(); } } catch(e){}
+function initData(){ return tg && tg.initData ? tg.initData : ""; }
+function myId(){
+  return tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user.id : null;
+}
 
 var DAYS = [
   { n:1, kicker:"УРОВЕНЬ 1", t:"Правила игры", sub:"Кто записал правила, по которым ты живёшь",
@@ -525,25 +549,76 @@ function scaleRow(target, valId, storeKey){
   inp.addEventListener("input", function(){ upd(); localStorage.setItem(storeKey, inp.value); });
 }
 
-/* --- ключ --- */
-$("keyPrice").textContent = CONFIG.price;
-$("btnPay").addEventListener("click", function(){
-  if (!CONFIG.lavaUrl){
-    $("keyMsg").textContent = "Ссылка оплаты появится здесь после подключения Lava — каркас уже готов.";
+/* --- доступ: /api/paid (бессрочный) --- */
+function applyAccess(){
+  hasKey = true;
+  try { localStorage.setItem("vyhod_key", "yes"); } catch(e){}
+  renderMap();
+}
+function checkPaid(quiet){
+  var id = myId();
+  if (!id){
+    /* initData нет (открыли не из Telegram) — доступ открыт по умолчанию, компромисс для отладки */
+    applyAccess();
     return;
   }
-  window.open(CONFIG.lavaUrl, "_blank");
-});
-$("btnUnlock").addEventListener("click", function(){
-  var k = $("inpKey").value.trim().toUpperCase();
-  if (k === CONFIG.payKey.toUpperCase()){
-    localStorage.setItem("vyhod_key", "yes");
-    hasKey = true;
-    $("keyMsg").textContent = "Ключ принят. Двери открыты ✦";
-    renderMap(); show("screenMap");
-  } else {
-    $("keyMsg").textContent = "Ключ не подходит. Проверь письмо после оплаты.";
+  fetch(CONFIG.api + "/api/paid?product=" + CONFIG.product)
+    .then(function(r){ return r.json(); })
+    .then(function(arr){
+      if (arr && arr.indexOf && arr.indexOf(id) !== -1){
+        applyAccess();
+        if (!quiet){ $("keyMsg").textContent = "Доступ открыт ✦"; renderMap(); show("screenMap"); }
+      } else if (!quiet){
+        $("keyMsg").textContent = "Оплаты пока не видно. Если оплатила только что — проверь через минуту или напиши в заботу " + CONFIG.care + ".";
+      }
+    })
+    .catch(function(){
+      if (!quiet) $("keyMsg").textContent = "Не удалось проверить доступ — попробуй ещё раз.";
+    });
+}
+
+/* --- пилюли валют --- */
+$("keyPrice").textContent = CONFIG.priceRub;
+var cur = "RUB";
+var curSubs = { RUB:"Рубли — карта или СБП", EUR:"Евро — международная карта или PayPal", USD:"Доллары — международная карта или PayPal" };
+var pills = document.querySelectorAll("#curPills .pill");
+for (var pi=0; pi<pills.length; pi++){
+  (function(btn){
+    btn.addEventListener("click", function(){
+      cur = btn.dataset.cur;
+      for (var j=0; j<pills.length; j++) pills[j].classList.remove("on");
+      btn.classList.add("on");
+      $("curSub").textContent = curSubs[cur];
+    });
+  })(pills[pi]);
+}
+
+/* --- оплата: initData → /api/checkout → openLink --- */
+$("btnPay").addEventListener("click", function(){
+  if (!initData()){
+    $("keyMsg").textContent = "Открой квест внутри Telegram — там оплата работает в один тап.";
+    return;
   }
+  $("keyMsg").textContent = "Создаю страницу оплаты...";
+  fetch(CONFIG.api + "/api/checkout", {
+    method:"POST",
+    headers:{ "Content-Type":"application/json" },
+    body: JSON.stringify({ initData: initData(), product: CONFIG.product, currency: cur })
+  }).then(function(r){ return r.json(); }).then(function(res){
+    if (res && res.ok && res.url){
+      $("keyMsg").textContent = "";
+      if (tg && tg.openLink) tg.openLink(res.url); else window.open(res.url, "_blank");
+    } else {
+      $("keyMsg").textContent = (res && res.error) ? res.error : "Lava не создала счёт — попробуй ещё раз или напиши в заботу.";
+    }
+  }).catch(function(){
+    $("keyMsg").textContent = "Сервер не ответил. Попробуй ещё раз или напиши в заботу " + CONFIG.care + ".";
+  });
+});
+$("btnCheckPaid").addEventListener("click", function(){ checkPaid(false); });
+$("btnPaidTold").addEventListener("click", function(){
+  if (tg && tg.openLink) tg.openLink(CONFIG.careUrl); else window.open(CONFIG.careUrl, "_blank");
+  $("keyMsg").textContent = "Спасибо! Напишите в службу заботы " + CONFIG.care + " — доступ откроется за пару минут.";
 });
 $("btnKeyBack").addEventListener("click", function(){ renderMap(); show("screenMap"); });
 
@@ -618,12 +693,12 @@ $("btnRestart").addEventListener("click", function(){
   }
   done = 0; hasKey = false; scale0 = null;
   if (keep) localStorage.setItem("vyhod_name", keep);
-  $("inpKey").value = "";
   renderMap(); show("screenMap");
 });
 
 /* --- ссылки конфига --- */
 if (CONFIG.channelUrl) $("lnkChannel").href = CONFIG.channelUrl;
+$("lnkCare").href = CONFIG.careUrl;
 $("lnkChannel").addEventListener("click", function(e){
   if (!CONFIG.channelUrl){ e.preventDefault(); this.textContent = "Ссылка на канал появится — впиши её в CONFIG ✦"; }
 });
@@ -631,6 +706,7 @@ $("lnkChannel").addEventListener("click", function(e){
 /* --- имя и стартовое состояние --- */
 $("inpName").value = localStorage.getItem("vyhod_name") || "";
 if (done > 0){ $("btnStart").textContent = "Вернуться к карте пути ✦"; }
+checkPaid(true);
 
 })();
 </script>
