@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ВЫХОД — квест по книгам Шейнфилда</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg:#131C36; --bg2:#1B2A4A; --card:#20304F; --gold:#C9A961; --gold-dim:#B99B55;
+  --beige:#F5EFE0; --ink:#3B2F23; --line:rgba(201,169,97,.55); --soft:#D9CDA9;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%}
+body{
+  background:radial-gradient(circle at 50% 0%, #1B2A4A 0%, #131C36 55%, #0E1526 100%);
+  color:var(--beige); font-family:"PT Sans", Georgia, serif; font-size:17px; line-height:1.55;
+  display:flex; justify-content:center; padding:12px 0 40px;
+}
+.wrap{width:100%; max-width:480px; padding:0 14px}
+.screen{display:none; animation:fadeIn .5s ease}
+.screen.on{display:block}
+@keyframes fadeIn{from{opacity:0; transform:translateY(8px)} to{opacity:1; transform:none}}
+@media (prefers-reduced-motion: reduce){ .screen{animation:none} }
+
+/* рамка и орнамент */
+.frame{position:relative; padding:26px 18px; border:1px solid var(--line); background:rgba(27,42,74,.55);
+  box-shadow:0 0 0 4px rgba(201,169,97,.12), inset 0 0 30px rgba(0,0,0,.35); margin:14px 0}
+.frame::before,.frame::after{content:"❦"; position:absolute; color:var(--gold); font-size:20px; opacity:.85}
+.frame::before{top:6px; left:10px}
+.frame::after{bottom:6px; right:10px}
+.orn{position:absolute; color:var(--gold); font-size:16px; opacity:.85}
+.orn.tr{top:6px; right:10px} .orn.bl{bottom:6px; left:10px}
+.divider{display:flex; align-items:center; gap:10px; margin:16px 0; color:var(--gold)}
+.divider::before,.divider::after{content:""; flex:1; height:1px; background:linear-gradient(90deg, transparent, var(--line), transparent)}
+.divider span{font-size:15px; letter-spacing:.12em}
+
+h1{font-size:34px; letter-spacing:.22em; text-align:center; color:var(--gold); font-weight:normal; margin:14px 0 6px}
+.cover-img{display:block; width:100%; border-radius:10px; border:1px solid var(--line); margin:10px 0 2px}
+h2{font-size:21px; color:var(--gold); font-weight:normal; margin:14px 0 8px; letter-spacing:.04em}
+.sub{color:var(--soft); text-align:center; font-size:14.5px; margin-bottom:8px}
+p{margin:8px 0}
+.dim{color:var(--soft)}
+small{font-size:13px}
+
+button{font-family:inherit; font-size:16px; cursor:pointer; border-radius:22px; padding:12px 20px;
+  border:1px solid var(--gold); background:linear-gradient(180deg,#D8BC7A,#B9914E); color:#2A1F12;
+  box-shadow:0 2px 8px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.35); transition:transform .15s ease, box-shadow .15s ease}
+button:hover{transform:translateY(-1px)}
+button.ghost{background:transparent; color:var(--gold)}
+button.mini{font-size:14px; padding:8px 16px}
+button:disabled{opacity:.45; cursor:default; transform:none}
+
+/* карта пути */
+.node{display:flex; align-items:center; gap:12px; padding:13px 14px; margin:10px 0; border:1px solid var(--line);
+  background:rgba(32,48,79,.6); border-radius:12px; cursor:pointer; transition:border-color .2s, background .2s; text-align:left; width:100%}
+.node:hover{border-color:var(--gold); background:rgba(32,48,79,.9)}
+.node.locked{opacity:.55}
+.node.done{border-color:var(--gold)}
+.node .num{min-width:40px; height:40px; border-radius:50%; border:1px solid var(--gold); color:var(--gold);
+  display:flex; align-items:center; justify-content:center; font-size:16px}
+.node.done .num{background:var(--gold); color:#2A1F12}
+.node .txt b{display:block; color:var(--beige); font-weight:normal; font-size:16px}
+.node .txt span{font-size:13px; color:var(--soft)}
+.node .mark{margin-left:auto; color:var(--gold); font-size:18px}
+
+/* зеркала-опросы */
+.poll{margin:16px 0; border:1px solid var(--line); border-radius:14px; padding:14px; background:rgba(19,28,54,.5)}
+.poll h3{font-size:16px; font-weight:normal; color:var(--soft); margin-bottom:10px}
+.opt{display:block; width:100%; text-align:left; margin:7px 0; padding:10px 14px; border-radius:12px;
+  border:1px solid rgba(201,169,97,.35); background:rgba(27,42,74,.55); color:var(--beige); font-size:15px;
+  box-shadow:none}
+.opt.sel{border-color:var(--gold); background:rgba(201,169,97,.18); color:var(--gold)}
+.note{margin-top:10px; padding:10px 12px; border-left:2px solid var(--gold); background:rgba(201,169,97,.08);
+  font-size:14.5px; color:var(--beige)}
+
+/* практика-улика */
+.practice{margin:16px 0}
+textarea{width:100%; min-height:150px; border-radius:12px; border:1px solid var(--line); background:var(--beige);
+  color:var(--ink); font-family:inherit; font-size:16px; padding:12px; resize:vertical}
+.hint{font-size:14px; color:var(--soft); margin:6px 0 10px}
+.saved{color:var(--gold); font-size:14px; margin-top:8px; min-height:18px}
+
+/* плеер */
+.player{margin:14px 0; border:1px solid var(--line); border-radius:14px; padding:12px; background:rgba(19,28,54,.55)}
+.player audio{width:100%; margin-top:8px}
+.aud-title{font-size:14px; color:var(--gold); letter-spacing:.06em}
+.no-audio{display:none; font-size:13px; color:var(--soft)}
+
+/* шкала */
+.scale{margin:12px 0; padding:12px; border:1px solid var(--line); border-radius:14px; background:rgba(19,28,54,.5)}
+.scale label{font-size:14px; color:var(--soft); display:block; margin-bottom:6px}
+input[type=range]{width:100%; accent-color:var(--gold)}
+.scale-val{text-align:center; color:var(--gold); font-size:15px; margin-top:4px}
+
+input[type=text]{width:100%; border-radius:12px; border:1px solid var(--line); background:var(--beige);
+  color:var(--ink); font-family:inherit; font-size:16px; padding:11px 14px}
+
+.keybox{margin:16px 0; padding:14px; border:1px dashed var(--gold); border-radius:14px; text-align:center}
+
+/* финальная карта */
+.chain-item{border:1px solid var(--line); border-left:3px solid var(--gold); border-radius:10px;
+  padding:12px 14px; margin:10px 0; background:rgba(32,48,79,.55)}
+.chain-item b{display:block; color:var(--gold); font-weight:normal; font-size:14px; letter-spacing:.06em; margin-bottom:4px}
+.chain-item .val{white-space:pre-wrap; font-size:15px}
+.chips{margin:10px 0; display:flex; flex-wrap:wrap; gap:6px}
+.chip{border:1px solid rgba(201,169,97,.45); color:var(--gold); font-size:12.5px; padding:4px 10px; border-radius:14px}
+.links{margin:18px 0; display:flex; flex-direction:column; gap:8px}
+.links a{display:block; text-align:center; padding:11px; border-radius:22px; border:1px solid var(--gold);
+  color:var(--gold); text-decoration:none; font-size:15px; background:rgba(27,42,74,.6)}
+.row{display:flex; gap:8px; margin-top:14px}
+.row button{flex:1}
+.lockmsg{color:var(--soft); font-size:14px; text-align:center; margin-top:8px}
+.top{display:flex; align-items:center; gap:10px; margin:6px 0 10px}
+.top .back{padding:7px 14px; font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- ОБЛОЖКА -->
+<section id="screenCover" class="screen on">
+  <div class="frame">
+    <i class="orn tr">❧</i><i class="orn bl">❦</i>
+    <img class="cover-img" src="cover.jpg" alt="ВЫХОД — квест по книгам Роберта Шейнфилда. Из Денежной игры в Фазу 2">
+    <div class="divider"><span>✦</span></div>
+    <p class="sub dim">Тебе говорят, что правила игры неизменны.<br>У нас другие новости: кто-то их записал — и это был не ты.</p>
+    <div class="player">
+      <div class="aud-title">🎙 Вступление следствия</div>
+      <audio id="audIntro" preload="none" src="audio/intro.mp3" style="display:none"></audio>
+      <div class="no-audio" id="noAudioIntro">Аудио появится после записи — текст читается с экрана</div>
+    </div>
+    <p style="margin:10px 0">У каждого из нас есть договор с деньгами, подписанный кем-то другим. Шесть шагов — и ты увидишь его целиком: кто записал правила, что охраняет выход и где лежат твои настоящие сокровища.</p>
+    <p class="dim"><small>Первые три уровня открыты. Дальше — по ключу.</small></p>
+    <div style="margin-top:12px">
+      <label class="dim" for="inpName" style="display:block;font-size:14px;margin-bottom:6px">Как тебя зовут, следователь?</label>
+      <input type="text" id="inpName" placeholder="Имя">
+      <button id="btnStart" style="width:100%;margin-top:12px">Открыть карту пути ✦</button>
+    </div>
+  </div>
+</section>
+
+<!-- КАРТА -->
+<section id="screenMap" class="screen">
+  <div class="frame">
+    <i class="orn tr">❧</i><i class="orn bl">❦</i>
+    <div class="top"><button class="ghost mini" id="btnToCover">← Обложка</button></div>
+    <h2 style="text-align:center; letter-spacing:.12em">КАРТА ПУТИ</h2>
+    <p class="sub dim" id="mapHello"></p>
+    <div class="divider"><span>✦</span></div>
+    <div id="nodeList"></div>
+    <p class="lockmsg">Уровни 4–6 и финал открываются ключом</p>
+  </div>
+</section>
+
+<!-- УРОВЕНЬ -->
+<section id="screenDay" class="screen">
+  <div class="frame">
+    <div class="top"><button class="ghost mini" id="btnToMap">← Карта</button></div>
+    <div class="divider"><span id="dayKicker">УРОВЕНЬ 1</span></div>
+    <h2 id="dayTitle"></h2>
+    <p class="sub dim" id="daySub"></p>
+    <div class="player">
+      <div class="aud-title">🎙 Аудио уровня</div>
+      <audio id="audDay" preload="none" style="display:none"></audio>
+      <div class="no-audio" id="noAudioDay">Аудио появится после записи — текст читается с экрана</div>
+    </div>
+    <div id="dayIntro"></div>
+    <div class="divider"><span>✦</span></div>
+    <div id="dayPolls"></div>
+    <div class="divider"><span>✦</span></div>
+    <div class="practice">
+      <h2 id="prTitle" style="font-size:18px"></h2>
+      <p class="hint" id="prHint"></p>
+      <textarea id="prText" placeholder="Пиши сюда — записанное сохраняется на твоём устройстве"></textarea>
+      <button class="mini" id="btnSave" style="margin-top:10px">Сохранить ✦</button>
+      <div class="saved" id="savedMsg"></div>
+    </div>
+    <div class="row">
+      <button id="btnFinish">Завершить уровень ✦</button>
+    </div>
+  </div>
+</section>
+
+<!-- КЛЮЧ -->
+<section id="screenKey" class="screen">
+  <div class="frame">
+    <i class="orn tr">❧</i><i class="orn bl">❦</i>
+    <div class="top"><button class="ghost mini" id="btnKeyBack">← Карта</button></div>
+    <h2 style="text-align:center; letter-spacing:.1em">КЛЮЧ К ВЫХОДУ</h2>
+    <div class="divider"><span>✦</span></div>
+    <p>Ты увидела, что правила чужие. Осталось последнее — пройти за сцену: где лежат сокровища и как ими распоряжаться по-настоящему.</p>
+    <p>Уровни 4–6 и финальная карта выхода — за небольшую сумму, которая держит следствие в порядке: <b style="color:var(--gold)" id="keyPrice"></b>.</p>
+    <div class="keybox">
+      <button id="btnPay">Оплатить и получить ключ ✦</button>
+      <p class="lockmsg">Оплата откроется в новом окне. Ключ придёт сразу после неё.</p>
+    </div>
+    <p class="dim" style="font-size:14px">Уже оплатила? Введи ключ:</p>
+    <input type="text" id="inpKey" placeholder="Ключ из письма" style="margin:8px 0">
+    <button class="ghost mini" id="btnUnlock">Открыть ключом ✦</button>
+    <div class="saved" id="keyMsg"></div>
+  </div>
+</section>
+
+<!-- ФИНАЛ -->
+<section id="screenFinal" class="screen">
+  <div class="frame">
+    <i class="orn tr">❧</i><i class="orn bl">❦</i>
+    <div class="top"><button class="ghost mini" id="btnFinalBack">← Карта</button></div>
+    <h2 style="text-align:center; letter-spacing:.14em">КАРТА ВЫХОДА</h2>
+    <div class="divider"><span>✦</span></div>
+    <p id="finalHello" class="sub dim"></p>
+    <div id="chainList"></div>
+    <div class="divider"><span>✦</span></div>
+    <div class="scale">
+      <label>Осознание — насколько ты сейчас за рулём своей игры (0–10)</label>
+      <input type="range" id="scaleAfter" min="0" max="10" value="5">
+      <div class="scale-val" id="scaleAfterVal"></div>
+    </div>
+    <div id="scaleCompare" class="dim" style="text-align:center; font-size:15px; margin-bottom:8px"></div>
+    <div class="divider"><span>✦</span></div>
+    <p style="text-align:center; color:var(--gold); margin-bottom:10px">Следствие закрыто. Игра продолжается — но теперь ведущая ты.</p>
+    <div class="links">
+      <a id="lnkChannel" href="#" target="_blank">Tg-канал ЭТАЛОН ✦</a>
+      <a href="https://t.me/moi_dnevnik_anita_bot/app" target="_blank">Мой дневник ✦</a>
+    </div>
+    <button class="ghost mini" id="btnRestart" style="width:100%">Начать заново</button>
+  </div>
+</section>
+
+</div>
+
+<script>
+(function(){
+"use strict";
+var CONFIG = {
+  lavaUrl: "",             /* сюда вписать ссылку оплаты с Lava.top */
+  price: "199 ₽",
+  payKey: "SVOBODA",
+  channelUrl: "",          /* сюда вписать ссылку на Tg-канал */
+  diaryUrl: "https://t.me/moi_dnevnik_anita_bot/app"
+};
+
+var DAYS = [
+  { n:1, kicker:"УРОВЕНЬ 1", t:"Правила игры", sub:"Кто записал правила, по которым ты живёшь",
+    audio:"audio/day1.mp3",
+    intro:"Шейнфилд называет это Денежной игрой: с детства тебе выдают комплект правил — сколько можно хотеть, когда пора взрослеть, что такое «нормально». Правила кажутся твоими, но попробуй вспомнить момент, когда ты их выбирала. Его нет. В этом уровне мы собираем правила поимённо — и смотрим, кто их подписал.",
+    polls:[
+      { q:"Какие из этих правил звучали у тебя в детстве или юности?", opts:[
+        ["Деньги достаются только тяжёлым трудом","Чаще всего это чужой опыт: так говорили те, кто сам устал. Проверь: каждый лёгкий доход, который ты уже получала, противоречит этому правилу — значит, оно не универсально."],
+        ["Большие деньги — это нечестно","Правило защищает того, кто его записал, от зависти и стыда. Оно говорит не о деньгах, а о страхе осуждения."],
+        ["На себя тратить нельзя","Классический ограничитель заботы: сначала всем, потом... так и не наступает «потом»."],
+        ["Деньги — это опасно, не высовывайся","Правило выживания из другого времени. Оно работало там, где тебя уже нет."],
+        ["Ничего из этого прямо не звучало","Правила могут передаваться не словами, а примером: как тратили, вздыхали, спорили. Посмотри на свою практику ниже — след найдётся."],
+        ["По-другому, опишу в практике","Отлично — это и есть улика, которую сейчас соберём."]] },
+      { q:"Что ты чувствуешь, когда открываешь свой счёт или вспоминаешь о деньгах?", opts:[
+        ["Тревогу, комок","Тревога — это не про сумму на счёте, а про веру, что защита — в контроле. Шейнфилд называет это навязчивой погоней."],
+        ["Стыд или вину","Вина — от правила «на себя нельзя». Ты должна, а не хочешь. Это маркер чужого договора."],
+        ["Пустоту и избегание","Избегание — тоже участие в игре: закрыв глаза, нельзя выиграть партию, в которую тебя записали."],
+        ["Спокойствие, но «мало»","Спокойствие с припиской «мало» — это потолок из правил, а не из реальности. Реальность потолка не ставит."],
+        ["Интерес — хочу разобраться","Это уже взгляд Фазы 2: наблюдать, а не выживать. Держи его."]] }
+    ],
+    pr:{ t:"Улика №1 — мои правила", hint:"Выпиши 5–7 правил о деньгах, которые слышала от родителей, учителей, окружения. Напротив каждого — как оно проявляется в твоих решениях сейчас. Затем выдели 1–2, которые сильнее всего правят твоей жизнью.",
+      ph:"«Деньги тяжело даются» → беру много задач и не повышаю ставку.\n«На себя тратить нельзя» → ..."},
+  },
+  { n:2, kicker:"УРОВЕНЬ 2", t:"Три навязчивых вопроса", sub:"Стражи, которые охраняют выход",
+    audio:"audio/day2.mp3",
+    intro:"На выходе из Денежной игры стоят три навязчивых вопроса: «Хватит ли мне?», «Как я выживу?», «Что подумают люди?». Они не отвечают — они кружат. Их сила в том, что пока ты отвечаешь на них, ты не делаешь шага. Уровень о том, чтобы увидеть вопросы и перестать отвечать.",
+    polls:[
+      { q:"Какой вопрос чаще всего крутится перед денежными решениями?", opts:[
+        ["«Хватит ли мне?»","Вопрос-дефицит. Он не считает — он пугает. Замена: «Что я выбираю поддержать этим решением?»"],
+        ["«Что подумают люди?»","Аудитория, на которую играешь, почти всегда нарисована. Шейнфилд советует прямо спросить себя: чей это взгляд?"],
+        ["«А вдруг всё рухнет?»","Катастрофа, которая случилась у кого-то, а не у тебя. Вопрос охраняет от движения, а не от потерь."],
+        ["«Заслуживаю ли я?»","Вопрос не про деньги, а про разрешение. Разрешение не выдаётся — оно присваивается."],
+        ["«Куда бы вложить / с чего начать?»","Редкий случай: вопрос уже деловой, а не страховой. Значит, стража здесь меньше."]] },
+      { q:"Как ты обычно принимаешь решения о деньгах?", opts:[
+        ["Долго сомневаюсь и откладываю","Откладывание — это тоже решение, только без имени. Страж любит анонимные решения."],
+        ["Спрашиваю у других","Хороший способ подсказать себе, чужой — переложить ответственность. Тонкая разница: совет берёшь или решение отдаёшь?"],
+        ["Решаю быстро, а потом тревожусь","Скорость есть, опоры нет. Практика этого уровня даст опору — так, чтобы скорость осталась."],
+        ["Считаю, взвешиваю, выбираю","Зрелый способ. Проверь только одно: считается ли в твоей таблице колонка «для себя»."],
+        ["По настроению, импульсивно","Импульс может быть честным — если он твой, а не навязанный. Вопрос этого уровня как раз про то, чей он."]] }
+    ],
+    pr:{ t:"Улика №2 — мои стражи", hint:"Выпиши 2–3 вопроса, которые чаще всего останавливают тебя перед выходом. Рядом с каждым — одно маленькое действие, которое можно сделать, не отвечая на вопрос вообще.",
+      ph:"«Хватит ли мне?» → действие: сегодня делаю шаг без пересчёта.\n«Что подумают люди?» → действие: ..."},
+  },
+  { n:3, kicker:"УРОВЕНЬ 3", t:"Рентгеновское зрение", sub:"Увидеть ограничители насквозь",
+    audio:"audio/day3.mp3",
+    intro:"У Шейнфилда есть глава «рентгеновское зрение»: чтобы увидеть суть, смотри на мир как на картонную декорацию. Ограничители — «бороды» — терпят, пока ты их не видишь. Один честный взгляд сквозь — и они рассыпаются. Сегодня включаем рентген.",
+    polls:[
+      { q:"Сквозь что ты чаще всего смотришь на свои деньги?", opts:[
+        ["Чужие успехи в соцсетях","Это чужой кадр с постановкой. Сравнение — самый надёжный способ остаться на месте и винить себя."],
+        ["Новости и экономики страхи","Тревога продаётся лучше, чем недвижимость. Твоя реальность шире, чем её сводка."],
+        ["Мнение родных","Любовь родных часто пишет правила из страха за тебя. Правило можно сменить, не отменяя любовь."],
+        ["Свои прошлые ошибки","Прошлая ты уже оплатила этот урок. Брать его в каждую новую сделку — двойная оплата."],
+        ["Свои желания и планы","Вот это и есть рентген: смотришь на деньги сквозь своё намерение. Осталось удержать это зрение и в сложные дни."]] },
+      { q:"Твой ограничитель чаще всего включает тебя в роли…", opts:[
+        ["Скупой хозяйки","Экономия из страха выглядит как разумность, но её признак — не счёт, а хроническая теснота."],
+        ["Спешащей догоняющей","Спешка — признак веры, что твоё место ещё не занято. Оно занято ровно настолько, насколько ты заняла его сама."],
+        ["Оправдывающейся","Оправдания — докладная стражу. Он питается ими и растёт."],
+        ["Откладывающей на потом","«Потом» — самое многолюдное место в Денежной игре: там все планы."],
+        ["Творящей","Творчество — главный выключатель ограничителей: невозможно одновременно создавать и оправдываться."]] }
+    ],
+    pr:{ t:"Улика №3 — бороды под рентгеном", hint:"Опиши 3 своих ограничителя: как каждый выглядит, в каких ситуациях появляется, что говорит. Затем к каждому — строка рентгена: что за ним на самом деле (страх? чужое правило? привычка?).",
+      ph:"1. Ограничитель: «сначала разобраться досконально» → появляется, когда… → под рентгеном: страх ошибки.\n2. ..."},
+  },
+  { n:4, kicker:"УРОВЕНЬ 4", t:"Охота века за сокровищами", sub:"Собираем то, что наше, — радость без «надо»",
+    audio:"audio/day4.mp3",
+    intro:"Охота века в книге была за сокровищами — но сокровища не в банке. Настоящие фрагменты — моменты, когда ты радовалась не потому, что «надо», а потому что хотела. Собери их поимённо: это и есть твоя реальная валюта.",
+    polls:[
+      { q:"Когда ты в последний раз делала что-то ради самой радости, а не «надо»?", opts:[
+        ["Давно, честно…","Это не приговор, а точка отсчёта. Охота начинается сегодня — с первой находки."],
+        ["На прошлой неделе","Уже есть привычка. Теперь задача — заметить её валюту: что именно это дало тебе, кроме эмоций."],
+        ["Сегодня","Прекрасно — живая улика прямо в руках. Запиши её в находки первым фрагментом."],
+        ["Не помню, было и…","Если память не отдаёт радостные эпизоды — она их складывает не туда. Практика ниже разложит по местам."]] },
+      { q:"Твои «золотые фрагменты» — это скорее…", opts:[
+        ["Тишина и покой","Значит, твоя валюта — пространство. Планируй его как бюджетную статью, а не как остаток."],
+        ["Творчество и красота","Валюта — созидание. Это самый защищённый от обесценивания актив."],
+        ["Близкие люди и разговоры","Валюта — связь. Вкладывайся в неё сознательно: она окупается в обеих фазах."],
+        ["Движение и тело","Валюта — энергия. Тело — твой первый инвестиционный счёт, и проценты по нему идут в здоровье."],
+        ["Всё понемногу","У тебя богатая палитра. Тогда задача дня — расставить веса: что даёт больше жизни на единицу времени."]] }
+    ],
+    pr:{ t:"Улика №4 — мои сокровища", hint:"Вспомни и запиши 7 моментов подлинной радости из твоей жизни. После каждого отметь: сколько это стоило денег. Посмотри, что получилось.",
+      ph:"1. Вечер у воды, летний закат — 0 ₽\n2. ...\nВывод: ..."},
+  },
+  { n:5, kicker:"УРОВЕНЬ 5", t:"За рулём", sub:"Кто ведёт, когда ты спишь",
+    audio:"audio/day5.mp3",
+    intro:"За рулём игры всегда кто-то: страх, привычка, чужие ожидания — или ты. Уровень о передаче руля. Не через усилие, а через намерение: сначала одну цель, которая твоя по-настоящему, потом первый шаг, который не тянет, а влечёт.",
+    polls:[
+      { q:"Кто чаще «ведёт» твою жизнь в финансовых решениях?", opts:[
+        ["Страх потерять","Он ведёт уверенно и в одну сторону — назад. Сменишь рулевого — сменишься и ты."],
+        ["Чужие ожидания","Сценарий, где ты исполняешь роль, написанную другими. Хорошая новость: сцена твоя, ты можешь переписать реплику."],
+        ["Привычка","Самый коварный рулевой: он не кричит, просто держит курс. Курс называется «как всегда»."],
+        ["Любопытство и интерес","Уже почти Фаза 2: движение от желания, а не от избегания. Укрепим это в практике."],
+        ["Моё намерение","За рулём ты. Тогда вопрос уровня: курс куда? В финальной карте он появится поимённо."]] },
+      { q:"Что происходит, когда ты пытаешься изменить финансовую привычку?", opts:[
+        ["Держусь пару недель и срываюсь","Значит, держался рулевой страх, а не желание. Изменение от желания живёт дольше."],
+        ["Меняю маленько и надолго","Самая устойчивая стратегия — и она же твоя сильная сторона."],
+        ["Меняю всё сразу, горю ярко","Ярко, но дорого. Возьми темп разумный: один шаг в неделю — быстрее, чем откат каждые две."],
+        ["Начинаю с правил, а не с желания","Сначала правило, потом жизнь — так правила и победили в прошлый раз. Порядок поменяй: желание → шаг → правило."],
+        ["Меняю легко, если цель моя","Тогда всё предыдущее было не твоими целями. Найди настоящую — и ехать станет само."]] }
+    ],
+    pr:{ t:"Улика №5 — руль в моих руках", hint:"Напиши одну цель, которая твоя по-настоящему (не «должна», а «хочу»). Затем первый маленький шаг на завтра — такой маленький, что его нельзя отложить.",
+      ph:"Цель: ...\nПервый шаг завтра: ..."},
+  },
+  { n:6, kicker:"УРОВЕНЬ 6", t:"Игра без ограничений", sub:"Фаза 2: деньги как инструмент",
+    audio:"audio/day6.mp3",
+    intro:"В Фазе 2 деньги не цель и не замок — инструмент. Задача этого уровня — не «накопить больше», а выстроить поддержку: условия, в которых новая игра не откатывается в старую.",
+    polls:[
+      { q:"Что ты почувствовала, когда правила кончились?", opts:[
+        ["Облегчение и простор","Это и есть вход в Фазу 2: пространство вместо тесноты. Запомни это ощущение телом."],
+        ["Лёгкость, но немного страха","Нормально: страж ещё машет из-за сцены. Он уходит, когда его перестают кормить вниманием."],
+        ["Свободу и желание действовать","Желание — топливо Фазы 2. Преврати его в план поддержки ниже."],
+        ["Покой","Покой — верная примета настоящей перемены: не эйфория, а тишина."]] },
+      { q:"Какая опора будет держать твою новую игру?", opts:[
+        ["Ритуал недели","Проверка курса раз в неделю — простая и рабочая опора."],
+        ["Дневник","Записи виднее, чем мысли в голове: сценарий не переживёт попадания на бумагу."],
+        ["Общество","Подруга или сообщество, где о деньгах говорят по-новому. Среда сильнее воли."],
+        ["Практика тишины","Короткая настройка перед решениями — тон-камертон. Работает всегда и везде."],
+        ["Все вместе","Отлично: у карты выхода появится несколько опор — так надёжнее."]] }
+    ],
+    pr:{ t:"Улика №6 — план поддержки", hint:"План на 30 дней: 3–4 действия, которые помогут не откатиться. Назначь каждому день недели — не «когда-нибудь», а конкретный вечер.",
+      ph:"Каждое воскресенье — пересмотр счёта и курса.\nКаждый вечер — ...\nКаждый месяц — ..."},
+  },
+];
+
+var CHAIN = [
+  ["Правила, с которыми я играла","note_1"],
+  ["Вопросы, что охраняли вход","note_2"],
+  ["Ограничители под рентгеном","note_3"],
+  ["Мои сокровища","note_4"],
+  ["Кто за рулём","note_5"],
+  ["План поддержки на 30 дней","note_6"]
+];
+
+var done = parseInt(localStorage.getItem("vyhod_done") || "0", 10);
+var hasKey = localStorage.getItem("vyhod_key") === "yes";
+var scale0 = localStorage.getItem("vyhod_scale0");
+var curDay = 1;
+
+function $(id){ return document.getElementById(id); }
+function show(id){
+  var all = document.querySelectorAll(".screen");
+  for (var i=0;i<all.length;i++) all[i].classList.remove("on");
+  $(id).classList.add("on");
+  window.scrollTo(0,0);
+}
+function esc(s){ var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+
+/* --- карта --- */
+function mapLabels(i){
+  if (i < DAYS.length) return DAYS[i];
+  return { t:"Финал · Карта выхода", sub:"Всё, что ты нашла, — на одной карте" };
+}
+function renderMap(){
+  var name = localStorage.getItem("vyhod_name") || "следователь";
+  $("mapHello").textContent = "Приветствую тебя, " + name + "! Пройдено уровней: " + Math.min(done, 6) + " из 6.";
+  var list = $("nodeList"); list.innerHTML = "";
+  var i;
+  for (i=0;i<DAYS.length;i++){
+    var node = document.createElement("button");
+    node.className = "node" + (i < done ? " done" : "") + (i >= done ? " locked" : "");
+    node.id = "node" + (i+1);
+    var open = i < done || i === done;
+    node.innerHTML = '<span class="num">' + (i+1) + '</span><span class="txt"><b>' + esc(DAYS[i].t) + '</b><span>' +
+      (i < done ? "пройдено ✦" : (i === done ? (open && hasKeyOpen(i) ? "открыто — войти" : "следующий") : "закрыто")) + '</span></span><span class="mark">' +
+      (i < done ? "✦" : (i === done && hasKeyOpen(i) ? "▸" : "·")) + '</span>';
+    node.addEventListener("click", (function(idx){ return function(){ openDay(idx); }; })(i));
+    list.appendChild(node);
+  }
+  var fin = document.createElement("button");
+  fin.className = "node" + (done >= 6 && hasKey ? " done" : " locked");
+  fin.id = "nodeFinal";
+  fin.innerHTML = '<span class="num">◈</span><span class="txt"><b>Финал · Карта выхода</b><span>' +
+    (done >= 6 ? "собрать карту ✦" : "откроется после шестого уровня") + '</span></span><span class="mark">◈</span>';
+  fin.addEventListener("click", function(){
+    if (done >= 6){ openFinal(); } else { alertFinishLocked(); }
+  });
+  list.appendChild(fin);
+}
+function hasKeyOpen(i){ return i < 3 || hasKey; }
+function alertFinishLocked(){
+  if (!hasKeyOpen(Math.min(done, 3)) && done >= 3){
+    show("screenKey");
+  } else {
+    var el = document.querySelector(".lockmsg");
+    if (el) el.textContent = "Сначала пройди открытые уровни — карта подсказывает честно.";
+  }
+}
+
+function buildPoll(day, pi, poll){
+  var box = document.createElement("div"); box.className = "poll";
+  var h = document.createElement("h3"); h.textContent = poll.q; box.appendChild(h);
+  var savedIdx = localStorage.getItem("vyhod_p" + day + "_" + pi);
+  var savedNote = document.createElement("div");
+  savedNote.className = "note"; savedNote.style.display = "none";
+  if (savedIdx !== null){
+    savedNote.textContent = poll.opts[parseInt(savedIdx,10)][1];
+    savedNote.style.display = "block";
+  }
+  for (var j=0; j<poll.opts.length; j++){
+    (function(j){
+      var o = document.createElement("button");
+      o.className = "opt" + (savedIdx !== null && parseInt(savedIdx,10) === j ? " sel" : "");
+      o.textContent = poll.opts[j][0];
+      o.addEventListener("click", function(){
+        var sibs = box.querySelectorAll(".opt");
+        for (var k=0;k<sibs.length;k++) sibs[k].classList.remove("sel");
+        o.classList.add("sel");
+        localStorage.setItem("vyhod_p" + day + "_" + pi, String(j));
+        savedNote.textContent = poll.opts[j][1];
+        savedNote.style.display = "block";
+      });
+      box.appendChild(o);
+    })(j);
+  }
+  box.appendChild(savedNote);
+  return box;
+}
+
+/* --- день --- */
+function openDay(idx){
+  if (idx >= 3 && !hasKey){ show("screenKey"); return; }
+  if (idx > done){ renderMap(); show("screenMap"); return; }
+  curDay = idx + 1;
+  var d = DAYS[idx];
+  $("dayKicker").textContent = d.kicker;
+  $("dayTitle").textContent = d.t;
+  $("daySub").textContent = d.sub;
+  $("dayIntro").innerHTML = "";
+  var pi = document.createElement("p");
+  pi.textContent = d.intro;
+  $("dayIntro").appendChild(pi);
+  if (curDay === 1 && scale0 === null){
+    var sc = document.createElement("div"); sc.className = "scale";
+    sc.innerHTML = '<label>Как ты чувствуешь деньги сейчас — насколько ты за рулём (0–10)?</label>' +
+      '<input type="range" id="scaleNow" min="0" max="10" value="5"><div class="scale-val" id="scaleNowVal">5</div>';
+    $("dayIntro").appendChild(sc);
+    var sn = $("scaleNow");
+    var upd = function(){ $("scaleNowVal").textContent = sn.value; };
+    sn.value = localStorage.getItem("vyhod_scale0") || "5";
+    upd();
+    sn.addEventListener("input", function(){ upd(); localStorage.setItem("vyhod_scale0", sn.value); });
+  }
+
+  var aud = $("audDay");
+  aud.src = d.audio;
+  aud.style.display = "none";
+  $("noAudioDay").style.display = "none";
+  aud.onloadedmetadata = function(){ aud.style.display = ""; };
+  aud.onerror = function(){ aud.style.display = "none"; $("noAudioDay").style.display = "block"; };
+
+  var pollWrap = $("dayPolls"); pollWrap.innerHTML = "";
+  for (var p=0; p<d.polls.length; p++){
+    pollWrap.appendChild(buildPoll(curDay, p, d.polls[p]));
+  }
+
+  $("prTitle").textContent = d.pr.t;
+  $("prHint").textContent = d.pr.hint;
+  $("prText").value = localStorage.getItem("vyhod_note_" + curDay) || "";
+  $("savedMsg").textContent = "";
+  $("btnFinish").textContent = (curDay <= done ? "Уровень уже пройден ✦" : "Завершить уровень ✦");
+  show("screenDay");
+}
+
+$("btnSave").addEventListener("click", function(){
+  localStorage.setItem("vyhod_note_" + curDay, $("prText").value);
+  $("savedMsg").textContent = "Сохранено на твоём устройстве ✦";
+});
+$("btnFinish").addEventListener("click", function(){
+  if (done < curDay){
+    done = curDay;
+    localStorage.setItem("vyhod_done", String(done));
+  }
+  if (curDay === 1 && scale0 === null){
+    localStorage.setItem("vyhod_scale0", $("scaleNow").value);
+  }
+  renderMap(); show("screenMap");
+});
+
+/* --- шкала до/после --- */
+function scaleRow(target, valId, storeKey){
+  var inp = $(target);
+  var upd = function(){ $(valId).textContent = inp.value; };
+  inp.value = localStorage.getItem(storeKey) || inp.value;
+  upd();
+  inp.addEventListener("input", function(){ upd(); localStorage.setItem(storeKey, inp.value); });
+}
+
+/* --- ключ --- */
+$("keyPrice").textContent = CONFIG.price;
+$("btnPay").addEventListener("click", function(){
+  if (!CONFIG.lavaUrl){
+    $("keyMsg").textContent = "Ссылка оплаты появится здесь после подключения Lava — каркас уже готов.";
+    return;
+  }
+  window.open(CONFIG.lavaUrl, "_blank");
+});
+$("btnUnlock").addEventListener("click", function(){
+  var k = $("inpKey").value.trim().toUpperCase();
+  if (k === CONFIG.payKey.toUpperCase()){
+    localStorage.setItem("vyhod_key", "yes");
+    hasKey = true;
+    $("keyMsg").textContent = "Ключ принят. Двери открыты ✦";
+    renderMap(); show("screenMap");
+  } else {
+    $("keyMsg").textContent = "Ключ не подходит. Проверь письмо после оплаты.";
+  }
+});
+$("btnKeyBack").addEventListener("click", function(){ renderMap(); show("screenMap"); });
+
+/* --- финал --- */
+function openFinal(){
+  $("finalHello").textContent = "Смотри, " + (localStorage.getItem("vyhod_name") || "следователь") +
+    ", как замкнулся круг: чужие правила — стражи-вопросы — ограничители. А дальше — то, что по-настоящему твоё.";
+  var list = $("chainList"); list.innerHTML = "";
+  var i;
+  for (i=0;i<CHAIN.length;i++){
+    var item = document.createElement("div"); item.className = "chain-item";
+    var b = document.createElement("b"); b.textContent = CHAIN[i][0];
+    var v = document.createElement("div"); v.className = "val";
+    var note = localStorage.getItem(CHAIN[i][1]) || "";
+    v.textContent = note || "— запись не сохранилась, вернись на этот уровень и запиши — карта станет честнее.";
+    item.appendChild(b); item.appendChild(v);
+    list.appendChild(item);
+  }
+  var chips = document.createElement("div"); chips.className = "chips";
+  for (i=0;i<DAYS.length;i++){
+    var d = DAYS[i], p;
+    for (p=0;p<d.polls.length;p++){
+      var si = localStorage.getItem("vyhod_p" + (i+1) + "_" + p);
+      if (si !== null){
+        var c = document.createElement("span"); c.className = "chip";
+        c.textContent = d.polls[p].opts[parseInt(si,10)][0];
+        chips.appendChild(c);
+      }
+    }
+  }
+  if (chips.children.length){
+    var ch = document.createElement("p"); ch.className = "dim"; ch.textContent = "Твои отражения из всех уровней:";
+    $("chainList").appendChild(ch);
+    $("chainList").appendChild(chips);
+  }
+  scaleRow("scaleAfter", "scaleAfterVal", "vyhod_scale1");
+  if (scale0 !== null){
+    $("scaleCompare").textContent = "Было: " + scale0 + " из 10 → стало: " + $("scaleAfter").value + " из 10";
+  }
+  show("screenFinal");
+}
+$("btnFinalBack").addEventListener("click", function(){ renderMap(); show("screenMap"); });
+
+/* --- обложка --- */
+var audIntro = $("audIntro");
+audIntro.onloadedmetadata = function(){ audIntro.style.display = ""; };
+audIntro.onerror = function(){ audIntro.style.display = "none"; $("noAudioIntro").style.display = "block"; };
+$("btnStart").addEventListener("click", function(){
+  var n = $("inpName").value.trim();
+  if (n) localStorage.setItem("vyhod_name", n);
+  if (localStorage.getItem("vyhod_done") === null){
+    show("screenMap"); renderMap(); return;
+  }
+  renderMap(); show("screenMap");
+});
+$("btnToCover").addEventListener("click", function(){ show("screenCover"); });
+$("btnToMap").addEventListener("click", function(){ renderMap(); show("screenMap"); });
+$("btnRestart").addEventListener("click", function(){
+  if (!this.dataset.arm){
+    this.dataset.arm = "1";
+    this.textContent = "Точно начать заново? Нажми ещё раз ✦";
+    return;
+  }
+  this.dataset.arm = "";
+  var keep = localStorage.getItem("vyhod_name");
+  localStorage.removeItem("vyhod_done");
+  localStorage.removeItem("vyhod_key");
+  localStorage.removeItem("vyhod_scale0");
+  localStorage.removeItem("vyhod_scale1");
+  for (var i=0;i<DAYS.length;i++){
+    localStorage.removeItem("vyhod_note_" + (i+1));
+    for (var p=0;p<DAYS[i].polls.length;p++) localStorage.removeItem("vyhod_p" + (i+1) + "_" + p);
+  }
+  done = 0; hasKey = false; scale0 = null;
+  if (keep) localStorage.setItem("vyhod_name", keep);
+  $("inpKey").value = "";
+  renderMap(); show("screenMap");
+});
+
+/* --- ссылки конфига --- */
+if (CONFIG.channelUrl) $("lnkChannel").href = CONFIG.channelUrl;
+$("lnkChannel").addEventListener("click", function(e){
+  if (!CONFIG.channelUrl){ e.preventDefault(); this.textContent = "Ссылка на канал появится — впиши её в CONFIG ✦"; }
+});
+
+/* --- имя и стартовое состояние --- */
+$("inpName").value = localStorage.getItem("vyhod_name") || "";
+if (done > 0){ $("btnStart").textContent = "Вернуться к карте пути ✦"; }
+
+})();
+</script>
+</body>
+</html>
